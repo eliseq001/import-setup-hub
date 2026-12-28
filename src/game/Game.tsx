@@ -11,6 +11,22 @@ import livingRoomModel from "@/assets/models/living_room.glb.asset.json";
 import washroomModel from "@/assets/models/washroom.glb.asset.json";
 import { addJiggleBones, stepJiggle } from "./jiggle";
 import { FridgeScene, frameFridgeScene } from "./FridgeScene";
+import { ClosetScene, frameClosetScene } from "./ClosetScene";
+import outfitPajamas from "@/assets/outfits/outfit_pajamas.webp.asset.json";
+import outfitSwimsuit from "@/assets/outfits/outfit_swimsuit.webp.asset.json";
+import outfitCasual from "@/assets/outfits/outfit_casual.webp.asset.json";
+import {
+  CLOSET,
+  OUTFITS,
+  type Closet,
+  type OutfitId,
+  canOpenCloset,
+  chooseOutfit,
+  closeCloset,
+  createCloset,
+  openCloset,
+  stepCloset,
+} from "./sim/closet";
 import { ROOM_SCALE, type RoomId } from "./sim/collision";
 import { DOOR_HOLD_SECONDS, createDoorHold, doorAt, goThroughDoor, stepDoorHold, type DoorHold } from "./sim/door";
 import { SPAWN, createPlayer, stepPlayer, type PlayerState } from "./sim/player";
@@ -41,6 +57,11 @@ const FADE = 0.25;
 const TYPE_MS = 32; // one more letter of dialogue this often
 const DOOR_DARK_MS = 140; // the screen is fully dark by now: swap the room behind it
 const DOOR_FADE_MS = 220; // then it clears again
+const OUTFIT_PICTURES: Record<OutfitId, string> = {
+  pajamas: outfitPajamas.url,
+  swimsuit: outfitSwimsuit.url,
+  casual: outfitCasual.url,
+};
 const ROOM_MODELS: Record<RoomId, string> = {
   bedroom: bedroomModel.url,
   living: livingRoomModel.url,
@@ -91,6 +112,12 @@ interface GameState {
   nearFridge: boolean;
   /** Dialogue and quest progress. */
   story: Story;
+  /** True while she stands at the closed closet and nobody is talking. */
+  nearCloset: boolean;
+  /** The closet clips and the outfit she picked. */
+  closet: Closet;
+  /** The bedroom's closed closet, hidden while the clips show their own. */
+  wardrobe: THREE.Object3D | null;
   /** How far the hold-E bar has filled. */
   doorHold: DoorHold;
   travelling: boolean;
@@ -98,7 +125,7 @@ interface GameState {
   snapCamera: boolean;
   /** The living room's closed fridge, hidden while the clip shows its own. */
   fridge: THREE.Object3D | null;
-  loaded: { bedroom: boolean; living: boolean; washroom: boolean; player: boolean; fridgeScene: boolean };
+  loaded: { bedroom: boolean; living: boolean; washroom: boolean; player: boolean; fridgeScene: boolean; closetScene: boolean };
 }
 
 useGLTF.preload(eliseModel.url);
@@ -112,6 +139,7 @@ function Room({ game, room, visible }: { game: GameState; room: RoomId; visible:
     scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
       if (o.name.endsWith("Refrigerator")) game.fridge = o;
+      if (room === "bedroom" && o.name === "Wardrobe") game.wardrobe = o;
     });
     game.loaded[room] = true;
   }, [scene, game, room]);
@@ -162,7 +190,7 @@ function Player({ game }: { game: GameState }) {
   useFrame((_, rawDelta) => {
     const g = group.current;
     if (!g) return;
-    g.visible = game.story.fridgeScene === null; // the clip has its own Elise
+    g.visible = game.story.fridgeScene === null && game.closet.phase === "closed"; // the clips have their own Elise
     const p = game.player;
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.yaw + MODEL_FACING;
@@ -198,6 +226,7 @@ function Stepper({
   doorFill,
   onDoorOpen,
   onFridgeOpen,
+  onClosetOpen,
 }: {
   game: GameState;
   onReady: () => void;
@@ -207,6 +236,8 @@ function Stepper({
   onDoorOpen: () => void;
   /** The fridge clip has frozen and she starts to talk. */
   onFridgeOpen: () => void;
+  /** The closet doors are open: show the outfits. */
+  onClosetOpen: () => void;
 }) {
   const inScene = useRef(false);
   const shown = useRef("");
@@ -217,8 +248,12 @@ function Stepper({
     const dt = Math.min(rawDelta, 0.05);
     const k = game.keys;
     if (stepFridgeScene(game.story, Math.min(rawDelta, 0.25))) onFridgeOpen();
-    const scene = game.story.fridgeScene !== null;
-    if (game.fridge) game.fridge.visible = !scene;
+    if (stepCloset(game.closet, Math.min(rawDelta, 0.25))) onClosetOpen();
+    const fridgeScene = game.story.fridgeScene !== null;
+    const closetScene = game.closet.phase !== "closed";
+    const scene = fridgeScene || closetScene;
+    if (game.fridge) game.fridge.visible = !fridgeScene;
+    if (game.wardrobe) game.wardrobe.visible = !closetScene;
     // She stands still while a door opens, while she is talking and during the fridge clip.
     const locked = game.travelling || game.story.line !== null || scene;
     const input = locked ? { fwd: 0, strafe: 0, sprint: false } : {
@@ -255,7 +290,8 @@ function Stepper({
       state.camera.position.lerp(CAM_WANT, 1 - Math.exp(-CAM_FOLLOW * dt));
     }
     state.camera.lookAt(CAM_TARGET);
-    if (scene) frameFridgeScene(camera);
+    if (fridgeScene) frameFridgeScene(camera);
+    else if (closetScene) frameClosetScene(camera);
 
     const text = `X ${p.x.toFixed(2)}   Y 0.00   Z ${p.z.toFixed(2)}`;
     if (text !== shown.current && coords.current) {
@@ -265,7 +301,8 @@ function Stepper({
 
     const door = doorAt(p.room, p.x, p.z);
     const fridge = !door && canCheckFridge(game.story, p.room, p.x, p.z);
-    const target = door ? door.icon : fridge ? FRIDGE.icon : null;
+    const closet = !door && !fridge && !locked && canOpenCloset(game.closet, p.room, p.x, p.z);
+    const target = door ? door.icon : fridge ? FRIDGE.icon : closet ? CLOSET.icon : null;
     const near = target !== null;
     const icon = doorIcon.current;
     if (icon) {
@@ -285,6 +322,7 @@ function Stepper({
     }
     game.nearDoor = door !== null;
     game.nearFridge = fridge;
+    game.nearCloset = closet;
 
     // Only doors take time: hold E to fill the bar on the prompt, and the door opens when it is full.
     const pressing = k.has("KeyE") && !locked;
@@ -295,7 +333,7 @@ function Stepper({
       fillShown.current = fill;
     }
 
-    if (game.loaded.bedroom && game.loaded.living && game.loaded.washroom && game.loaded.player && game.loaded.fridgeScene && frames.current < 3) {
+    if (game.loaded.bedroom && game.loaded.living && game.loaded.washroom && game.loaded.player && game.loaded.fridgeScene && game.loaded.closetScene && frames.current < 3) {
       frames.current += 1;
       if (frames.current === 3) onReady();
     }
@@ -352,11 +390,14 @@ export function Game() {
       nearDoor: false,
       nearFridge: false,
       story: createStory(),
+      nearCloset: false,
+      closet: createCloset(),
+      wardrobe: null,
       doorHold: createDoorHold(),
       travelling: false,
       snapCamera: true,
       fridge: null,
-      loaded: { bedroom: false, living: false, washroom: false, player: false, fridgeScene: false },
+      loaded: { bedroom: false, living: false, washroom: false, player: false, fridgeScene: false, closetScene: false },
     }),
     [],
   );
@@ -372,6 +413,17 @@ export function Game() {
         // E, Space or Enter moves the dialogue on.
         if (!e.repeat) nextLine();
         e.preventDefault();
+        return;
+      }
+      if (game.closet.phase !== "closed") {
+        // During the closet clips nothing answers; with the outfits showing, E, Enter or Escape closes it.
+        if ((confirm || e.code === "Escape") && !e.repeat) finishCloset();
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyE" && !e.repeat && game.nearCloset && !game.travelling) {
+        const p = game.player;
+        if (openCloset(game.closet, p.room, p.x, p.z)) game.keys.clear();
         return;
       }
       if (e.code === "KeyE" && !e.repeat && game.nearFridge && !game.travelling) {
@@ -440,6 +492,19 @@ export function Game() {
   }, [ready, line]);
   const shown = line && typed.line === line ? typed.n : 0;
 
+  const [closetOpen, setClosetOpen] = useState(false);
+  const [outfit, setOutfit] = useState<OutfitId>(game.closet.outfit);
+  const pickOutfit = (id: OutfitId) => {
+    if (chooseOutfit(game.closet, id)) setOutfit(id);
+  };
+  // Done choosing: the outfits go away and she closes the doors.
+  const finishCloset = () => {
+    if (closeCloset(game.closet)) setClosetOpen(false);
+  };
+  const closetSceneLoaded = useCallback(() => {
+    game.loaded.closetScene = true;
+  }, [game]);
+
   const fridgeSceneLoaded = useCallback(() => {
     game.loaded.fridgeScene = true;
   }, [game]);
@@ -480,7 +545,7 @@ export function Game() {
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (game.story.fridgeScene !== null) return; // the clip has a fixed camera
+      if (game.story.fridgeScene !== null || game.closet.phase !== "closed") return; // the clips have a fixed camera
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
       game.camDist = THREE.MathUtils.clamp(
         game.camDist * Math.exp(dy * ZOOM_SENSITIVITY),
@@ -508,7 +573,7 @@ export function Game() {
         dragging.current = false;
       }}
       onPointerMove={(e) => {
-        if (!dragging.current || game.story.fridgeScene !== null) return;
+        if (!dragging.current || game.story.fridgeScene !== null || game.closet.phase !== "closed") return;
         game.camYaw -= e.movementX * LOOK_SENSITIVITY;
         game.camPitch = THREE.MathUtils.clamp(
           game.camPitch + e.movementY * LOOK_SENSITIVITY,
@@ -533,6 +598,7 @@ export function Game() {
           doorFill={doorFill}
           onDoorOpen={openDoor}
           onFridgeOpen={() => setLine(currentLine(game.story))}
+          onClosetOpen={() => setClosetOpen(true)}
           onReady={() => {
             if (wrap.current) wrap.current.dataset["sceneReady"] = "1";
             setReady(true);
@@ -552,6 +618,9 @@ export function Game() {
         </Suspense>
         <Suspense fallback={null}>
           <FridgeScene story={game.story} warmUp={!ready} onLoaded={fridgeSceneLoaded} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <ClosetScene closet={game.closet} warmUp={!ready} onLoaded={closetSceneLoaded} />
         </Suspense>
         <EffectComposer>
           <N8AO aoRadius={0.6} intensity={2.5} halfRes />
@@ -617,6 +686,56 @@ export function Game() {
             E ▸
           </span>
         </button>
+      )}
+      {closetOpen && (
+        <div
+          data-testid="outfits"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-6 left-1/2 z-10 w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 cursor-default rounded-3xl border-[3px] border-dialogue-accent bg-dialogue px-4 pt-5 pb-4 font-soft text-dialogue-accent shadow-xl"
+        >
+          <span className="absolute -top-4 left-5 rounded-full border-[3px] border-dialogue-accent bg-dialogue px-4 py-0.5 text-sm font-bold">
+            Outfits
+          </span>
+          <div className="grid grid-cols-3 gap-3">
+            {OUTFITS.map((o) => {
+              const picked = o.id === outfit;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  data-testid={`outfit-${o.id}`}
+                  aria-pressed={picked}
+                  onClick={() => pickOutfit(o.id)}
+                  className={`flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border-[3px] text-center transition-colors ${picked ? "border-dialogue-accent bg-dialogue-soft" : "border-dialogue-soft bg-dialogue hover:border-dialogue-accent/60"}`}
+                >
+                  {/* One of the pictures has a black backdrop, so all three sit on black. */}
+                  <span className="block w-full" style={{ background: "#000" }}>
+                    <img
+                      src={OUTFIT_PICTURES[o.id]}
+                      alt=""
+                      draggable={false}
+                      className="mx-auto h-36 w-full object-contain sm:h-48"
+                    />
+                  </span>
+                  <span className="px-1.5 pt-1.5 text-sm leading-tight font-bold">{o.name}</span>
+                  <span className={`pb-1.5 text-[0.65rem] font-bold tracking-widest uppercase ${picked ? "opacity-70" : "opacity-0"}`}>
+                    Picked
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              data-testid="outfits-done"
+              onClick={finishCloset}
+              className="cursor-pointer rounded-full border-[3px] border-dialogue-accent bg-dialogue-accent px-5 py-1 text-sm font-bold text-dialogue"
+            >
+              Done · E
+            </button>
+          </div>
+        </div>
       )}
       {quest && (
         <div

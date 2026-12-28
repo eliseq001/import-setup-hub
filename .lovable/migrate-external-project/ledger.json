@@ -1,0 +1,15 @@
+[
+  {"capability":"code","source":"code archive of an earlier Lovable project: TanStack Start + React Three Fiber game (single route /), sim rules in src/game/sim, vitest tests","outcome":"migrate","status":"pending","next_action":"copy and verify build and tests"},
+  {"capability":"3d model assets","source":"bedroom.glb, living_room.glb, elise_v2.glb bundled; fridge_scene.glb only as a pointer to the old project's storage (bytes not in archive); cut_01.glb, cut_02.glb, washroom.glb bundled but unreferenced","outcome":"migrate","status":"pending","next_action":"upload bundled models to this project's assets; rebuild fridge_scene.glb from cut_01.glb"},
+  {"capability":"schema","source":"none detected","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"records","source":"none detected","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"auth identities","source":"none detected","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"authorization","source":"none detected","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"uploaded file bytes","source":"none besides the models","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"external providers","source":"none detected (no payments, email, AI, analytics); Google Fonts link only","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"public endpoints, callbacks, webhooks","source":"none (only SSR server entry wrapper)","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"schedules","source":"none detected","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"secrets","source":"none required (only import.meta.env.DEV)","outcome":"not applicable","status":"verified","next_action":null},
+  {"capability":"cutover","source":"earlier Lovable project","outcome":"none needed","status":"verified","next_action":null},
+  {"capability":"verification","source":"build, unit tests, rooms/Elise/fridge clip in the sandbox browser","outcome":"verify","status":"pending","next_action":"run checks"}
+]

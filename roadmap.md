@@ -1,0 +1,7 @@
+# Roadmap
+
+- [x] Holding E at a door fills the bar in 0.7 seconds, then switches rooms quickly
+- [x] Opening dialogue, then the "Check the fridge" quest
+- [ ] Elise's line at the fridge: a made-up line is in place; waiting for the real wording from the user
+- [x] Dialogue text types out from left to right on every device
+- [x] Opening the fridge plays "Elise opens the fridge" from the given camera angle, frozen at 3.4 s until the text is done

@@ -2,7 +2,8 @@
 
 - [x] Holding E at a door fills the bar in 0.7 seconds, then switches rooms quickly
 - [x] Opening dialogue, then the "Check the fridge" quest
-- [ ] Elise's line at the fridge: a made-up line is in place; waiting for the real wording from the user
+- [x] Elise's two lines at the fridge, then the quests "Change your clothes" and "Get to the store"
+- [ ] "Get to the store" cannot be finished yet: waiting for the store from the user
 - [x] Dialogue text types out from left to right on every device
 - [x] The bedroom's green door leads to the washroom and back
 - [x] The bedroom closet opens with its clip and offers three outfits

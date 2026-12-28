@@ -35,6 +35,7 @@ import {
   type DialogueLine,
   advanceDialogue,
   canCheckFridge,
+  changeClothes,
   checkFridge,
   createStory,
   currentLine,
@@ -431,7 +432,7 @@ export function Game() {
         const p = game.player;
         if (checkFridge(game.story, p.room, p.x, p.z)) {
           game.keys.clear();
-          setQuest(game.story.quest ? { ...game.story.quest } : null);
+          setQuests(game.story.quests.map((q) => ({ ...q })));
         }
         return;
       }
@@ -452,7 +453,7 @@ export function Game() {
   }, [game]);
 
   const [line, setLine] = useState(() => currentLine(game.story));
-  const [quest, setQuest] = useState(game.story.quest);
+  const [quests, setQuests] = useState(() => game.story.quests.map((q) => ({ ...q })));
   // The line types itself out from left to right; `typed.n` letters of `typed.line` are showing.
   const [typed, setTyped] = useState<{ line: DialogueLine | null; n: number }>({ line: null, n: 0 });
   const typing = useRef<{ timer: ReturnType<typeof setInterval>; line: DialogueLine } | null>(null);
@@ -469,7 +470,7 @@ export function Game() {
     advanceDialogue(game.story);
     game.keys.clear();
     setLine(currentLine(game.story));
-    setQuest(game.story.quest ? { ...game.story.quest } : null);
+    setQuests(game.story.quests.map((q) => ({ ...q })));
   };
 
   useEffect(() => {
@@ -495,7 +496,9 @@ export function Game() {
   const [closetOpen, setClosetOpen] = useState(false);
   const [outfit, setOutfit] = useState<OutfitId>(game.closet.outfit);
   const pickOutfit = (id: OutfitId) => {
-    if (chooseOutfit(game.closet, id)) setOutfit(id);
+    if (!chooseOutfit(game.closet, id)) return;
+    setOutfit(id);
+    if (changeClothes(game.story, id)) setQuests(game.story.quests.map((q) => ({ ...q })));
   };
   // Done choosing: the outfits go away and she closes the doors.
   const finishCloset = () => {
@@ -737,21 +740,30 @@ export function Game() {
           </div>
         </div>
       )}
-      {quest && (
+      {quests.length > 0 && (
         <div
           data-testid="quest"
-          data-done={quest.done ? "1" : "0"}
+          data-done={quests.every((q) => q.done) ? "1" : "0"}
           className="pointer-events-none absolute top-4 right-4 z-10 max-w-[60%] rounded-2xl border-[3px] border-dialogue-accent bg-dialogue px-4 py-2.5 font-soft text-dialogue-accent shadow-lg"
         >
-          <div className="text-[0.65rem] font-bold tracking-widest uppercase opacity-70">Quest</div>
-          <div className="flex items-center gap-2 text-base font-bold">
-            <span
-              className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-dialogue-accent text-[0.6rem] leading-none ${quest.done ? "bg-dialogue-accent text-dialogue" : ""}`}
-            >
-              {quest.done ? "✓" : ""}
-            </span>
-            <span className={quest.done ? "line-through opacity-60" : ""}>{quest.title}</span>
+          <div className="text-[0.65rem] font-bold tracking-widest uppercase opacity-70">
+            {quests.length > 1 ? "Quests" : "Quest"}
           </div>
+          {quests.map((q) => (
+            <div
+              key={q.id}
+              data-testid={`quest-${q.id}`}
+              data-done={q.done ? "1" : "0"}
+              className="flex items-center gap-2 text-base font-bold"
+            >
+              <span
+                className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-dialogue-accent text-[0.6rem] leading-none ${q.done ? "bg-dialogue-accent text-dialogue" : ""}`}
+              >
+                {q.done ? "✓" : ""}
+              </span>
+              <span className={q.done ? "line-through opacity-60" : ""}>{q.title}</span>
+            </div>
+          ))}
         </div>
       )}
     </div>

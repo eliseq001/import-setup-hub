@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { circleBlocked } from "@/game/sim/collision";
 import { PLAYER_RADIUS } from "@/game/sim/player";
-import { advanceDialogue, canCheckFridge, checkFridge, createStory, currentLine, stepFridgeScene } from "@/game/sim/story";
+import {
+  advanceDialogue,
+  canCheckFridge,
+  changeClothes,
+  checkFridge,
+  createStory,
+  currentLine,
+  stepFridgeScene,
+} from "@/game/sim/story";
 
 describe("opening dialogue", () => {
   it("shows Elise's two lines in order when the game starts", () => {
@@ -16,12 +24,12 @@ describe("opening dialogue", () => {
 
   it("adds the quest \"Check the fridge\" once the dialogue is over, not before", () => {
     const s = createStory();
-    expect(s.quest).toBeNull();
+    expect(s.quests).toEqual([]);
     advanceDialogue(s);
-    expect(s.quest).toBeNull();
+    expect(s.quests).toEqual([]);
     advanceDialogue(s);
     expect(currentLine(s)).toBeNull();
-    expect(s.quest).toEqual({ title: "Check the fridge", done: false });
+    expect(s.quests).toEqual([{ id: "fridge", title: "Check the fridge", done: false }]);
   });
 });
 
@@ -33,12 +41,10 @@ describe("checking the fridge", () => {
     advanceDialogue(s);
     advanceDialogue(s);
     expect(checkFridge(s, atFridge.room, atFridge.x, atFridge.z)).toBe(true);
-    expect(s.quest?.done).toBe(true);
-    // she says something about it, and the quest stays done once she has
+    expect(s.quests).toEqual([{ id: "fridge", title: "Check the fridge", done: true }]);
+    // once she has talked about it, the fridge no longer answers
     stepFridgeScene(s, 3.4);
-    expect(currentLine(s)?.speaker).toBe("Elise");
     while (currentLine(s)) advanceDialogue(s);
-    expect(s.quest).toEqual({ title: "Check the fridge", done: true });
     expect(canCheckFridge(s, atFridge.room, atFridge.x, atFridge.z)).toBe(false);
   });
 
@@ -62,6 +68,42 @@ describe("checking the fridge", () => {
     expect(s.fridgeScene).toBeNull();
   });
 
+  it("says her two lines, then adds \"Change your clothes\" and \"Get to the store\"", () => {
+    const s = createStory();
+    advanceDialogue(s);
+    advanceDialogue(s);
+    checkFridge(s, atFridge.room, atFridge.x, atFridge.z);
+    stepFridgeScene(s, 3.4);
+    expect(currentLine(s)).toEqual({ speaker: "Elise", text: "Hmm, there's barely anything in here" });
+    advanceDialogue(s);
+    expect(currentLine(s)).toEqual({ speaker: "Elise", text: "Guess I should visit the grocery store" });
+    // the new quests wait for the end of the text
+    expect(s.quests.map((q) => q.title)).toEqual(["Check the fridge"]);
+    advanceDialogue(s);
+    expect(currentLine(s)).toBeNull();
+    expect(s.quests).toEqual([
+      { id: "clothes", title: "Change your clothes", done: false },
+      { id: "store", title: "Get to the store", done: false },
+    ]);
+  });
+
+  it("finishes \"Change your clothes\" when she picks something other than her pajamas", () => {
+    const s = createStory();
+    // nothing to finish before the quest exists
+    expect(changeClothes(s, "casual")).toBe(false);
+    advanceDialogue(s);
+    advanceDialogue(s);
+    checkFridge(s, atFridge.room, atFridge.x, atFridge.z);
+    stepFridgeScene(s, 3.4);
+    while (currentLine(s)) advanceDialogue(s);
+    expect(changeClothes(s, "pajamas")).toBe(false);
+    expect(changeClothes(s, "casual")).toBe(true);
+    expect(s.quests).toEqual([
+      { id: "clothes", title: "Change your clothes", done: true },
+      { id: "store", title: "Get to the store", done: false },
+    ]);
+  });
+
   it("does nothing before the quest exists, away from the fridge, or in the bedroom", () => {
     const early = createStory();
     expect(checkFridge(early, atFridge.room, atFridge.x, atFridge.z)).toBe(false);
@@ -70,7 +112,7 @@ describe("checking the fridge", () => {
     advanceDialogue(s);
     expect(checkFridge(s, "living", 0, 0)).toBe(false);
     expect(checkFridge(s, "bedroom", atFridge.x, atFridge.z)).toBe(false);
-    expect(s.quest?.done).toBe(false);
+    expect(s.quests[0]?.done).toBe(false);
   });
 
   it("can be reached: the floor in front of the fridge is free and the fridge is solid", () => {

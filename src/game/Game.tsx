@@ -8,6 +8,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import eliseModel from "@/assets/models/elise_v2.glb.asset.json";
 import bedroomModel from "@/assets/models/bedroom.glb.asset.json";
 import livingRoomModel from "@/assets/models/living_room.glb.asset.json";
+import washroomModel from "@/assets/models/washroom.glb.asset.json";
 import { addJiggleBones, stepJiggle } from "./jiggle";
 import { FridgeScene, frameFridgeScene } from "./FridgeScene";
 import { ROOM_SCALE, type RoomId } from "./sim/collision";
@@ -40,7 +41,11 @@ const FADE = 0.25;
 const TYPE_MS = 32; // one more letter of dialogue this often
 const DOOR_DARK_MS = 140; // the screen is fully dark by now: swap the room behind it
 const DOOR_FADE_MS = 220; // then it clears again
-const ROOM_MODELS: Record<RoomId, string> = { bedroom: bedroomModel.url, living: livingRoomModel.url };
+const ROOM_MODELS: Record<RoomId, string> = {
+  bedroom: bedroomModel.url,
+  living: livingRoomModel.url,
+  washroom: washroomModel.url,
+};
 // The camera stays inside the walls and under the ceiling.
 const CAM_BOUNDS: Record<RoomId, { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number }> = {
   bedroom: {
@@ -59,11 +64,20 @@ const CAM_BOUNDS: Record<RoomId, { minX: number; maxX: number; minZ: number; max
     minY: 0.35,
     maxY: 2.45 * ROOM_SCALE,
   },
+  washroom: {
+    minX: -1.45 * ROOM_SCALE,
+    maxX: 1.5 * ROOM_SCALE,
+    minZ: -1.2 * ROOM_SCALE,
+    maxZ: 1.25 * ROOM_SCALE,
+    minY: 0.35,
+    maxY: 2.15 * ROOM_SCALE,
+  },
 };
 // The shadow-casting ceiling light of each room, and a second soft light (the kitchen end).
 const ROOM_LIGHTS: Record<RoomId, { key: [number, number, number]; fill: [number, number, number]; fillIntensity: number }> = {
   bedroom: { key: [0, 2.5, -0.24], fill: [0, 2.3, 0], fillIntensity: 0 },
   living: { key: [0, 2.5, 1.1], fill: [-0.19, 2.3, -3.4], fillIntensity: 9 },
+  washroom: { key: [0, 2.2, 0], fill: [0, 2.1, 0], fillIntensity: 0 },
 };
 
 interface GameState {
@@ -84,12 +98,13 @@ interface GameState {
   snapCamera: boolean;
   /** The living room's closed fridge, hidden while the clip shows its own. */
   fridge: THREE.Object3D | null;
-  loaded: { bedroom: boolean; living: boolean; player: boolean; fridgeScene: boolean };
+  loaded: { bedroom: boolean; living: boolean; washroom: boolean; player: boolean; fridgeScene: boolean };
 }
 
 useGLTF.preload(eliseModel.url);
 useGLTF.preload(bedroomModel.url);
 useGLTF.preload(livingRoomModel.url);
+useGLTF.preload(washroomModel.url);
 
 function Room({ game, room, visible }: { game: GameState; room: RoomId; visible: boolean }) {
   const { scene } = useGLTF(ROOM_MODELS[room]);
@@ -280,7 +295,7 @@ function Stepper({
       fillShown.current = fill;
     }
 
-    if (game.loaded.bedroom && game.loaded.living && game.loaded.player && game.loaded.fridgeScene && frames.current < 3) {
+    if (game.loaded.bedroom && game.loaded.living && game.loaded.washroom && game.loaded.player && game.loaded.fridgeScene && frames.current < 3) {
       frames.current += 1;
       if (frames.current === 3) onReady();
     }
@@ -341,7 +356,7 @@ export function Game() {
       travelling: false,
       snapCamera: true,
       fridge: null,
-      loaded: { bedroom: false, living: false, player: false, fridgeScene: false },
+      loaded: { bedroom: false, living: false, washroom: false, player: false, fridgeScene: false },
     }),
     [],
   );
@@ -528,6 +543,9 @@ export function Game() {
         </Suspense>
         <Suspense fallback={null}>
           <Room game={game} room="living" visible={room === "living" || !ready} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <Room game={game} room="washroom" visible={room === "washroom" || !ready} />
         </Suspense>
         <Suspense fallback={null}>
           <Player game={game} />

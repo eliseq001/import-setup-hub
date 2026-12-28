@@ -36,7 +36,7 @@ describe("door prompt zone", () => {
 describe("going through the door", () => {
   it("takes her from the bedroom door into the living room", () => {
     const p = { ...createPlayer(), x: 2.0, z: 1.39 };
-    expect(goThroughDoor(p)).toBe(DOORS.bedroom);
+    expect(goThroughDoor(p)).toBe(DOORS.bedroom[0]);
     expect(p.room).toBe("living");
     // she arrives on free floor, right at the living room's side of the door
     expect(circleBlocked(p.x, p.z, PLAYER_RADIUS, "living")).toBe(false);
@@ -46,7 +46,7 @@ describe("going through the door", () => {
   it("leads back to the bedroom from the living room side", () => {
     const p = { ...createPlayer(), x: 2.0, z: 1.39 };
     goThroughDoor(p);
-    expect(goThroughDoor(p)).toBe(DOORS.living);
+    expect(goThroughDoor(p)).toBe(DOORS.living[0]);
     expect(p.room).toBe("bedroom");
     expect(circleBlocked(p.x, p.z, PLAYER_RADIUS)).toBe(false);
     expect(inDoorZone(p.x, p.z)).toBe(true);
@@ -70,6 +70,44 @@ describe("going through the door", () => {
       expect(Math.abs(p.x)).toBeLessThan(2.6);
       expect(p.z).toBeGreaterThan(-5.06);
       expect(p.z).toBeLessThan(4.45);
+    }
+  });
+});
+
+describe("the green door to the washroom", () => {
+  it("answers on the bedroom floor from -0.72, 1.52 to -1.51, 1.75", () => {
+    expect(inDoorZone(-0.72, 1.52)).toBe(true);
+    expect(inDoorZone(-1.51, 1.75)).toBe(true);
+    expect(inDoorZone(-1.1, 1.6)).toBe(true);
+    expect(inDoorZone(-0.71, 1.6)).toBe(false);
+    expect(inDoorZone(-1.52, 1.6)).toBe(false);
+    expect(inDoorZone(-1.1, 1.51)).toBe(false);
+    expect(circleBlocked(-1.1, 1.6, PLAYER_RADIUS)).toBe(false);
+  });
+
+  it("takes her into the washroom, and the washroom's door brings her back", () => {
+    const p = { ...createPlayer(), x: -1.1, z: 1.6 };
+    expect(goThroughDoor(p)).toBe(DOORS.bedroom[1]);
+    expect(p.room).toBe("washroom");
+    expect(circleBlocked(p.x, p.z, PLAYER_RADIUS, "washroom")).toBe(false);
+    expect(inDoorZone(p.x, p.z, "washroom")).toBe(true);
+    expect(goThroughDoor(p)).toBe(DOORS.washroom[0]);
+    expect(p.room).toBe("bedroom");
+    expect(circleBlocked(p.x, p.z, PLAYER_RADIUS)).toBe(false);
+    expect(inDoorZone(p.x, p.z)).toBe(true);
+  });
+
+  it("keeps her inside the washroom walls and out of its fixtures", () => {
+    for (let dir = 0; dir < 16; dir++) {
+      const p = { ...createPlayer(), x: -1.1, z: 1.6 };
+      goThroughDoor(p);
+      const camYaw = (dir / 16) * Math.PI * 2;
+      for (let i = 0; i < 20 * 10; i++) {
+        stepPlayer(p, { fwd: 1, strafe: 0, sprint: true }, camYaw, 0.05);
+        expect(circleBlocked(p.x, p.z, PLAYER_RADIUS, "washroom")).toBe(false);
+      }
+      expect(Math.abs(p.x)).toBeLessThan(1.7);
+      expect(Math.abs(p.z)).toBeLessThan(1.45);
     }
   });
 });

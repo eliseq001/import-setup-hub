@@ -3,10 +3,11 @@
 // cannot be reached from the spawn point (scripts/bake_room_grid.py).
 import bedroomGrid from "./roomGrid.json";
 import livingGrid from "./livingRoomGrid.json";
+import washroomGrid from "./washroomGrid.json";
 
-export type RoomId = "bedroom" | "living";
+export type RoomId = "bedroom" | "living" | "washroom";
 
-const GRIDS = { bedroom: bedroomGrid, living: livingGrid } satisfies Record<RoomId, typeof bedroomGrid>;
+const GRIDS = { bedroom: bedroomGrid, living: livingGrid, washroom: washroomGrid } satisfies Record<RoomId, typeof bedroomGrid>;
 
 /** Size of the drawn rooms relative to the model files; the grids are baked at 1. */
 export const ROOM_SCALE = 1;

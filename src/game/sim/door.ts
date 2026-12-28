@@ -9,25 +9,45 @@ export interface Door {
   to: { room: RoomId; x: number; z: number; yaw: number; camYaw: number };
 }
 
-// The bedroom door and the living room's interior door are the two sides of one door.
-export const DOORS: Record<RoomId, Door> = {
-  bedroom: {
-    zone: { minX: 1.6, maxX: 2.4, minZ: 0.95, maxZ: 1.85 },
-    icon: { x: 2.37, y: 1.2, z: 1.39 },
-    to: { room: "living", x: 1.9, z: -0.62, yaw: -Math.PI / 2, camYaw: 0.5 },
-  },
-  living: {
-    zone: { minX: 1.6, maxX: 2.4, minZ: -1.1, maxZ: -0.15 },
-    icon: { x: 2.5, y: 1.2, z: -0.62 },
-    to: { room: "bedroom", x: 2.0, z: 1.39, yaw: -Math.PI / 2, camYaw: -2.6 },
-  },
+// The bedroom door and the living room's interior door are the two sides of one door,
+// and so are the bedroom's green door and the washroom's.
+export const DOORS: Record<RoomId, Door[]> = {
+  bedroom: [
+    {
+      zone: { minX: 1.6, maxX: 2.4, minZ: 0.95, maxZ: 1.85 },
+      icon: { x: 2.37, y: 1.2, z: 1.39 },
+      to: { room: "living", x: 1.9, z: -0.62, yaw: -Math.PI / 2, camYaw: 0.5 },
+    },
+    {
+      // The green door.
+      zone: { minX: -1.51, maxX: -0.72, minZ: 1.52, maxZ: 1.75 },
+      icon: { x: -1.15, y: 1.2, z: 1.97 },
+      to: { room: "washroom", x: -0.08, z: 1.0, yaw: Math.PI, camYaw: -2.6 },
+    },
+  ],
+  living: [
+    {
+      zone: { minX: 1.6, maxX: 2.4, minZ: -1.1, maxZ: -0.15 },
+      icon: { x: 2.5, y: 1.2, z: -0.62 },
+      to: { room: "bedroom", x: 2.0, z: 1.39, yaw: -Math.PI / 2, camYaw: -2.6 },
+    },
+  ],
+  washroom: [
+    {
+      zone: { minX: -0.5, maxX: 0.35, minZ: 0.75, maxZ: 1.3 },
+      icon: { x: -0.08, y: 1.2, z: 1.39 },
+      to: { room: "bedroom", x: -1.15, z: 1.6, yaw: Math.PI, camYaw: 2.4 },
+    },
+  ],
 };
 
 /** The door she is standing at, or null. */
 export function doorAt(room: RoomId, x: number, z: number): Door | null {
-  const door = DOORS[room];
-  const { minX, maxX, minZ, maxZ } = door.zone;
-  return x >= minX && x <= maxX && z >= minZ && z <= maxZ ? door : null;
+  for (const door of DOORS[room]) {
+    const { minX, maxX, minZ, maxZ } = door.zone;
+    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return door;
+  }
+  return null;
 }
 
 export function inDoorZone(x: number, z: number, room: RoomId = "bedroom"): boolean {

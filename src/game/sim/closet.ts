@@ -1,6 +1,6 @@
 import type { RoomId } from "./collision";
 
-/** The outfits hanging in the closet. Picking one is remembered; her model does not change yet. */
+/** The outfits hanging in the closet. Picking one is remembered; the swimsuit has its own model, the others wait for theirs. */
 export const OUTFITS = [
   { id: "pajamas", name: "Lilac pajamas" },
   { id: "swimsuit", name: "Striped swimsuit" },

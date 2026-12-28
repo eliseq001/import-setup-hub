@@ -1,11 +1,12 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import eliseModel from "@/assets/models/elise_v2.glb.asset.json";
+import eliseSwimsuitModel from "@/assets/models/elise_swimsuit.glb.asset.json";
 import bedroomModel from "@/assets/models/bedroom.glb.asset.json";
 import livingRoomModel from "@/assets/models/living_room.glb.asset.json";
 import washroomModel from "@/assets/models/washroom.glb.asset.json";
@@ -44,8 +45,23 @@ import {
 } from "./sim/story";
 
 // Feel and framing
-const CHARACTER_HEIGHT = 1.65; // the model is 1 unit tall with feet at y = 0
-const MODEL_FACING = -Math.PI / 2; // the model faces +X; turn it to face +Z
+/** How a character model sits in its file, so every outfit stands 1.65 m tall on the floor, facing +Z. */
+interface CharacterLook {
+  url: string;
+  scale: number;
+  /** Raises the model so its feet are at y = 0. */
+  lift: number;
+  /** Turn that makes the model face +Z. */
+  facing: number;
+}
+// 1 unit tall with feet at y = 0, facing +X.
+const DEFAULT_LOOK: CharacterLook = { url: eliseModel.url, scale: 1.65, lift: 0, facing: -Math.PI / 2 };
+// Outfits that have a model of their own; the others keep the default one until theirs arrives.
+const OUTFIT_LOOKS: Partial<Record<OutfitId, CharacterLook>> = {
+  // 1.65 m tall, centred on the origin, facing +Z.
+  swimsuit: { url: eliseSwimsuitModel.url, scale: 1, lift: 0.825, facing: 0 },
+};
+const WALK_AS_RUN_RATE = 1.8; // a model without a running clip plays its walk this much faster
 const CAM_FOV = 58;
 const CAM_DISTANCE = 2.9;
 const CAM_MIN_DISTANCE = 1.2;
@@ -130,6 +146,7 @@ interface GameState {
 }
 
 useGLTF.preload(eliseModel.url);
+useGLTF.preload(eliseSwimsuitModel.url);
 useGLTF.preload(bedroomModel.url);
 useGLTF.preload(livingRoomModel.url);
 useGLTF.preload(washroomModel.url);
@@ -147,9 +164,13 @@ function Room({ game, room, visible }: { game: GameState; room: RoomId; visible:
   return <primitive object={scene} scale={ROOM_SCALE} visible={visible} />;
 }
 
-function Player({ game }: { game: GameState }) {
-  const { scene, animations } = useGLTF(eliseModel.url);
+function Player({ game, outfit }: { game: GameState; outfit: OutfitId }) {
+  const look = OUTFIT_LOOKS[outfit] ?? DEFAULT_LOOK;
+  const { scene, animations } = useGLTF(look.url);
   const group = useRef<THREE.Group>(null);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const world = useThree((s) => s.scene);
 
   // Own copy of the model with its own mixer, so the clips bind to these bones.
   const rig = useMemo(() => {
@@ -179,6 +200,8 @@ function Player({ game }: { game: GameState }) {
       }
     });
     current.current = null;
+    // Build this outfit's shaders now, while the closet clip covers her, not on her first step.
+    gl.compile(rig.model, camera, world);
     game.loaded.player = true;
     if (import.meta.env.DEV) {
       Object.assign(window, { __game: { state: game, model: rig.model, mixer: rig.mixer, jiggle: rig.jiggle } });
@@ -186,7 +209,7 @@ function Player({ game }: { game: GameState }) {
     return () => {
       rig.mixer.stopAllAction();
     };
-  }, [rig, game]);
+  }, [rig, game, gl, camera, world]);
 
   useFrame((_, rawDelta) => {
     const g = group.current;
@@ -194,7 +217,7 @@ function Player({ game }: { game: GameState }) {
     g.visible = game.story.fridgeScene === null && game.closet.phase === "closed"; // the clips have their own Elise
     const p = game.player;
     g.position.set(p.x, 0, p.z);
-    g.rotation.y = p.yaw + MODEL_FACING;
+    g.rotation.y = p.yaw + look.facing;
 
     const want = p.sprinting ? rig.run : p.moving ? rig.walk : rig.idle;
     if (want && want !== current.current) {
@@ -202,6 +225,7 @@ function Player({ game }: { game: GameState }) {
       want.reset().setEffectiveWeight(1).fadeIn(FADE).play();
       current.current = want;
     }
+    if (want) want.timeScale = p.sprinting && rig.run === rig.walk ? WALK_AS_RUN_RATE : 1;
     const dt = Math.min(rawDelta, 0.05);
     rig.mixer.update(dt);
     stepJiggle(rig.jiggle, g, dt);
@@ -209,7 +233,7 @@ function Player({ game }: { game: GameState }) {
 
   return (
     <group ref={group}>
-      <primitive object={rig.model} scale={CHARACTER_HEIGHT} />
+      <primitive object={rig.model} scale={look.scale} position-y={look.lift} />
     </group>
   );
 }
@@ -617,7 +641,7 @@ export function Game() {
           <Room game={game} room="washroom" visible={room === "washroom" || !ready} />
         </Suspense>
         <Suspense fallback={null}>
-          <Player game={game} />
+          <Player game={game} outfit={outfit} />
         </Suspense>
         <Suspense fallback={null}>
           <FridgeScene story={game.story} warmUp={!ready} onLoaded={fridgeSceneLoaded} />
